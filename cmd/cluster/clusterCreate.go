@@ -251,6 +251,9 @@ func NewCmdClusterCreate() *cobra.Command {
 	cmd.Flags().StringArrayP("runtime-ulimit", "", nil, "Add ulimit to container runtime (Format: `NAME[=SOFT]:[HARD]`\n - Example: `k3d cluster create --agents 2 --runtime-ulimit \"nofile=1024:1024\" --runtime-ulimit \"noproc=1024:1024\"`")
 	_ = ppViper.BindPFlag("cli.runtime-ulimits", cmd.Flags().Lookup("runtime-ulimit"))
 
+	cmd.Flags().StringArrayP("runtime-platform", "", nil, "Set platform for nodes (Format: `OS/ARCH[/VARIANT][@NODEFILTER[;NODEFILTER...]]`\n - Example: `k3d cluster create --runtime-platform \"linux/arm64/v8@server:*\"`")
+	_ = ppViper.BindPFlag("cli.runtime-platforms", cmd.Flags().Lookup("runtime-platform"))
+
 	cmd.Flags().String("registry-create", "", "Create a k3d-managed registry and connect it to the cluster (Format: `NAME[:HOST][:HOSTPORT]`\n - Example: `k3d cluster create --registry-create mycluster-registry:0.0.0.0:5432`")
 	_ = ppViper.BindPFlag("cli.registries.create", cmd.Flags().Lookup("registry-create"))
 
@@ -516,6 +519,18 @@ func applyCLIOverrides(cfg conf.SimpleConfig) (conf.SimpleConfig, error) {
 
 	for _, ulimit := range ppViper.GetStringSlice("cli.runtime-ulimits") {
 		cfg.Options.Runtime.Ulimits = append(cfg.Options.Runtime.Ulimits, *cliutil.ParseRuntimeUlimit[conf.Ulimit](ulimit))
+	}
+
+	// --runtime-platform
+	for _, platformFlag := range ppViper.GetStringSlice("cli.runtime-platforms") {
+		platform, nodeFilters, err := cliutil.SplitFiltersFromFlag(platformFlag)
+		if err != nil {
+			l.Log().Fatalln(err)
+		}
+		cfg.Options.Runtime.Platforms = append(cfg.Options.Runtime.Platforms, conf.PlatformWithNodeFilters{
+			Platform:    platform,
+			NodeFilters: nodeFilters,
+		})
 	}
 
 	// --env

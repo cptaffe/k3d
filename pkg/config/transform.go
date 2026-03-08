@@ -252,6 +252,22 @@ func TransformSimpleToClusterConfig(ctx context.Context, runtime runtimes.Runtim
 		}
 	}
 
+	// -> RUNTIME PLATFORMS
+	for _, platformWithNodeFilters := range simpleConfig.Options.Runtime.Platforms {
+		if len(platformWithNodeFilters.NodeFilters) == 0 && nodeCount > 1 {
+			return nil, fmt.Errorf("PlatformMapping '%s' lacks a node filter, but there's more than one node", platformWithNodeFilters.Platform)
+		}
+
+		nodes, err := util.FilterNodes(nodeList, platformWithNodeFilters.NodeFilters)
+		if err != nil {
+			return nil, fmt.Errorf("failed to filter nodes for platform mapping '%s': %w", platformWithNodeFilters.Platform, err)
+		}
+
+		for _, node := range nodes {
+			node.Platform = platformWithNodeFilters.Platform
+		}
+	}
+
 	// -> ENV
 	for _, envVarWithNodeFilters := range simpleConfig.Env {
 		if len(envVarWithNodeFilters.NodeFilters) == 0 && nodeCount > 1 {

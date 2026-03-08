@@ -34,6 +34,7 @@ import (
 	"github.com/docker/docker/client"
 	l "github.com/k3d-io/k3d/v5/pkg/logger"
 	k3d "github.com/k3d-io/k3d/v5/pkg/types"
+	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 	"github.com/sirupsen/logrus"
 )
 
@@ -51,10 +52,10 @@ func createContainer(ctx context.Context, dockerNode *NodeInDocker, name string)
 	// create container
 	var resp container.CreateResponse
 	for {
-		resp, err = docker.ContainerCreate(ctx, &dockerNode.ContainerConfig, &dockerNode.HostConfig, &dockerNode.NetworkingConfig, nil, name)
+		resp, err = docker.ContainerCreate(ctx, &dockerNode.ContainerConfig, &dockerNode.HostConfig, &dockerNode.NetworkingConfig, dockerNode.PlatformConfig, name)
 		if err != nil {
 			if client.IsErrNotFound(err) {
-				if err := pullImage(ctx, docker, dockerNode.ContainerConfig.Image); err != nil {
+				if err := pullImage(ctx, docker, dockerNode.ContainerConfig.Image, dockerNode.PlatformConfig); err != nil {
 					return "", fmt.Errorf("docker failed to pull image '%s': %w", dockerNode.ContainerConfig.Image, err)
 				}
 				continue
@@ -105,8 +106,12 @@ func removeContainer(ctx context.Context, ID string) error {
 }
 
 // pullImage pulls a container image and outputs progress if --verbose flag is set
-func pullImage(ctx context.Context, docker client.APIClient, image string) error {
-	resp, err := docker.ImagePull(ctx, image, dockerimage.PullOptions{})
+func pullImage(ctx context.Context, docker client.APIClient, image string, platform *ocispec.Platform) error {
+	pullOpts := dockerimage.PullOptions{}
+	if platform != nil {
+		pullOpts.Platform = formatPlatform(platform)
+	}
+	resp, err := docker.ImagePull(ctx, image, pullOpts)
 	if err != nil {
 		return fmt.Errorf("docker failed to pull the image '%s': %w", image, err)
 	}
@@ -168,7 +173,7 @@ func getNodeContainer(ctx context.Context, node *k3d.Node) (*types.Container, er
 
 // executes an arbitrary command in a container while returning its exit code.
 // useful to check something in docker env
-func executeCheckInContainer(ctx context.Context, image string, cmd []string) (int64, error) {
+func executeCheckInContainer(ctx context.Context, image string, cmd []string, platform *ocispec.Platform) (int64, error) {
 	docker, err := GetDockerClient()
 	if err != nil {
 		return -1, fmt.Errorf("failed to create docker client: %w", err)
@@ -183,10 +188,10 @@ func executeCheckInContainer(ctx context.Context, image string, cmd []string) (i
 			Cmd:        cmd,
 			Tty:        false,
 			Entrypoint: []string{},
-		}, nil, nil, nil, "")
+		}, nil, nil, platform, "")
 		if err != nil {
 			if client.IsErrNotFound(err) {
-				if err := pullImage(ctx, docker, image); err != nil {
+				if err := pullImage(ctx, docker, image, platform); err != nil {
 					return -1, fmt.Errorf("docker failed to pull image '%s': %w", image, err)
 				}
 				continue
@@ -219,11 +224,11 @@ func executeCheckInContainer(ctx context.Context, image string, cmd []string) (i
 }
 
 // CheckIfDirectoryExists checks for the existence of a given path inside the docker environment
-func CheckIfDirectoryExists(ctx context.Context, image string, dir string) (bool, error) {
+func CheckIfDirectoryExists(ctx context.Context, image string, dir string, platform *ocispec.Platform) (bool, error) {
 	l.Log().Tracef("checking if dir %s exists in docker environment...", dir)
 	shellCmd := fmt.Sprintf("[ -d \"%s\" ] && exit 0 || exit 1", dir)
 	cmd := []string{"sh", "-c", shellCmd}
-	exitCode, err := executeCheckInContainer(ctx, image, cmd)
+	exitCode, err := executeCheckInContainer(ctx, image, cmd, platform)
 	l.Log().Tracef("check dir container returned %d exit code", exitCode)
 	return exitCode == 0, err
 }

@@ -90,6 +90,8 @@ func NewCmdNodeCreate() *cobra.Command {
 
 	cmd.Flags().StringArray("k3s-arg", nil, "Additional args passed to k3d command")
 
+	cmd.Flags().String("runtime-platform", "", "Set platform for the node (Format: `OS/ARCH[/VARIANT]`\n - Example: `k3d node create mynode --runtime-platform linux/arm64/v8`")
+
 	// done
 	return cmd
 }
@@ -194,6 +196,12 @@ func parseCreateNodeCmd(cmd *cobra.Command, args []string) ([]*k3d.Node, string)
 		l.Log().Fatalf("failed to get --k3s-arg string array flag: %v", err)
 	}
 
+	// --runtime-platform
+	platform, err := cmd.Flags().GetString("runtime-platform")
+	if err != nil {
+		l.Log().Fatalf("failed to get --runtime-platform flag: %v", err)
+	}
+
 	// generate list of nodes
 	nodes := []*k3d.Node{}
 	for i := 0; i < replicas; i++ {
@@ -208,6 +216,7 @@ func parseCreateNodeCmd(cmd *cobra.Command, args []string) ([]*k3d.Node, string)
 			Memory:         memory,
 			Networks:       networks,
 			Args:           k3sArgs,
+			Platform:       platform,
 		}
 		nodes = append(nodes, node)
 	}

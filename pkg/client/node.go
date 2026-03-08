@@ -42,6 +42,8 @@ import (
 	"golang.org/x/sync/errgroup"
 	"sigs.k8s.io/yaml"
 
+	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
+
 	"github.com/k3d-io/k3d/v5/pkg/actions"
 	l "github.com/k3d-io/k3d/v5/pkg/logger"
 	"github.com/k3d-io/k3d/v5/pkg/runtimes"
@@ -650,7 +652,14 @@ func NodeCreate(ctx context.Context, runtime runtimes.Runtime, node *k3d.Node, c
 			}
 			node.Volumes = append(node.Volumes, fmt.Sprintf("%s:%s:ro", fakemempath, util.MemInfoPath))
 			// mount empty edac folder, but only if it exists
-			exists, err := docker.CheckIfDirectoryExists(ctx, node.Image, util.EdacFolderPath)
+			var nodePlatform *ocispec.Platform
+			if node.Platform != "" {
+				nodePlatform, err = docker.ParsePlatform(node.Platform)
+				if err != nil {
+					return fmt.Errorf("failed to parse platform '%s': %w", node.Platform, err)
+				}
+			}
+			exists, err := docker.CheckIfDirectoryExists(ctx, node.Image, util.EdacFolderPath, nodePlatform)
 			if err != nil {
 				return fmt.Errorf("failed to check for the existence of edac folder: %w", err)
 			}

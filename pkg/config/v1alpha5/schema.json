@@ -283,6 +283,26 @@
                 },
                 "additionalProperties": false
               }
+            },
+            "platforms": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "platform": {
+                    "type": "string",
+                    "examples": [
+                      "linux/arm64",
+                      "linux/arm64/v8",
+                      "linux/amd64"
+                    ]
+                  },
+                  "nodeFilters": {
+                    "$ref": "#/definitions/nodeFilters"
+                  }
+                },
+                "additionalProperties": false
+              }
             }
           }
         }

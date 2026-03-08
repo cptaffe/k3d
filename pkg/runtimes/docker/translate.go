@@ -37,6 +37,7 @@ import (
 	l "github.com/k3d-io/k3d/v5/pkg/logger"
 	runtimeErr "github.com/k3d-io/k3d/v5/pkg/runtimes/errors"
 	k3d "github.com/k3d-io/k3d/v5/pkg/types"
+	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 
 	dockercliopts "github.com/docker/cli/opts"
 	dockerunits "github.com/docker/go-units"
@@ -174,10 +175,21 @@ func TranslateNodeToContainer(node *k3d.Node) (*NodeInDocker, error) {
 		}
 	}
 
+	// platform
+	var platformConfig *ocispec.Platform
+	if node.Platform != "" {
+		var err error
+		platformConfig, err = ParsePlatform(node.Platform)
+		if err != nil {
+			return nil, fmt.Errorf("failed to parse platform '%s': %w", node.Platform, err)
+		}
+	}
+
 	return &NodeInDocker{
 		ContainerConfig:  containerConfig,
 		HostConfig:       hostConfig,
 		NetworkingConfig: networkingConfig,
+		PlatformConfig:   platformConfig,
 	}, nil
 }
 
@@ -340,4 +352,34 @@ func TranslateContainerDetailsToNode(containerDetails types.ContainerJSON) (*k3d
 		IP:            nodeIP, // only valid for the cluster network
 	}
 	return node, nil
+}
+
+// ParsePlatform parses a platform string in the format os/arch[/variant] into an OCI Platform spec.
+func ParsePlatform(s string) (*ocispec.Platform, error) {
+	parts := strings.SplitN(s, "/", 3)
+	p := ocispec.Platform{}
+	switch len(parts) {
+	case 1:
+		p.OS = "linux"
+		p.Architecture = parts[0]
+	case 2:
+		p.OS = parts[0]
+		p.Architecture = parts[1]
+	case 3:
+		p.OS = parts[0]
+		p.Architecture = parts[1]
+		p.Variant = parts[2]
+	default:
+		return nil, fmt.Errorf("invalid platform format: %s", s)
+	}
+	return &p, nil
+}
+
+// formatPlatform formats an OCI Platform spec as os/arch[/variant].
+func formatPlatform(p *ocispec.Platform) string {
+	s := p.OS + "/" + p.Architecture
+	if p.Variant != "" {
+		s += "/" + p.Variant
+	}
+	return s
 }
